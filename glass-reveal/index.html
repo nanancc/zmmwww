@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>镜片里的秘密 · 拖动探索</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+  }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px 16px;
+    background: radial-gradient(1200px 800px at 50% -10%, #23283d 0%, #141726 55%, #0c0e18 100%);
+    color: #e8eaf4;
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(18px, 3.4vw, 26px);
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-align: center;
+  }
+  h1 small {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 1px;
+    color: #9aa1bd;
+  }
+
+  /* 场景舞台：正方形，尺寸随视口缩放 */
+  .stage {
+    position: relative;
+    width: min(92vw, 82vh, 82dvh, 720px);
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    border-radius: 18px;
+    background: #000;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .08);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: fill;
+    pointer-events: none;
+  }
+  .a1 { z-index: 1; }
+
+  /* 可拖动的手持眼镜层 */
+  .mover {
+    position: absolute;
+    left: 0;
+    top: 0;
+    /* 尺寸来自 a1.psd：yj 图层宽 3155 / 画布 1254 ≈ 251.595%，两侧溢出画布 */
+    width: 251.595%;
+    z-index: 2;
+    cursor: grab;
+    touch-action: none;
+    will-change: transform;
+  }
+  .mover.dragging { cursor: grabbing; }
+  .mover .yj {
+    display: block;
+    width: 100%;
+    height: auto;
+    pointer-events: none;
+    -webkit-user-drag: none;
+    user-drag: none;
+  }
+
+  /* 隐藏图层：仅在镜片遮罩区域可见，随眼镜一起移动 */
+  .reveal {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    -webkit-mask-image: url("assets/lens-mask.png");
+            mask-image: url("assets/lens-mask.png");
+    -webkit-mask-size: 100% 100%;
+            mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+  }
+  .reveal .a2 {
+    position: absolute;
+    display: block;
+    object-fit: fill;
+  }
+
+  /* 操作提示 */
+  .hint {
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(12, 14, 24, .72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, .14);
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: #dfe3f5;
+    white-space: nowrap;
+    transition: opacity .5s ease;
+    pointer-events: none;
+  }
+  .hint.fade { opacity: 0; }
+
+  .tip {
+    margin: 0;
+    font-size: 12px;
+    color: #7e85a3;
+    letter-spacing: 1px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+  <h1>镜片里的秘密<small>按住眼镜拖动，透过镜片查看隐藏画面</small></h1>
+
+  <div class="stage" id="stage" aria-label="互动场景：拖动眼镜探索">
+    <img class="bg a1" src="assets/a1.png" alt="场景背景" draggable="false">
+
+    <div class="mover" id="mover" role="slider" aria-label="可拖动的眼镜" aria-valuetext="拖动中">
+      <div class="reveal" id="reveal">
+        <img class="a2" id="a2" src="assets/a2.png" alt="" draggable="false">
+      </div>
+      <img class="yj" src="assets/yj.png" alt="手持眼镜" draggable="false">
+    </div>
+
+    <div class="hint" id="hint">按住并拖动眼镜试试</div>
+  </div>
+
+  <p class="tip">上下可越界拖动（上 1/3、下 2/3）· 支持鼠标与触屏</p>
+
+<script>
+(function () {
+  'use strict';
+
+  var stage = document.getElementById('stage');
+  var mover = document.getElementById('mover');
+  var a2 = document.getElementById('a2');
+  var hint = document.getElementById('hint');
+
+  var pos = { x: 0, y: 0 };
+  var minX = 0, maxX = 0, minY = 0, maxY = 0;
+  var dragging = false;
+
+  // 来自 a1.psd（画布 1254x1254，yj 图层 bbox=(-636,419,2519,1254)）：
+  // 初始水平偏移比例 -636/1254；垂直方向图层底部与画布齐平
+  var PSD_INIT_LEFT_RATIO = -636 / 1254;
+  var startPointer = { x: 0, y: 0 };
+  var startPos = { x: 0, y: 0 };
+
+  // 让隐藏图层与舞台背景始终严格对齐（抵消眼镜层的位移）
+  function alignHiddenLayer() {
+    var sw = stage.clientWidth;
+    var sh = stage.clientHeight;
+    a2.style.width = sw + 'px';
+    a2.style.height = sh + 'px';
+    a2.style.left = (-pos.x) + 'px';
+    a2.style.top = (-pos.y) + 'px';
+  }
+
+  function applyTransform() {
+    mover.style.transform = 'translate3d(' + pos.x + 'px,' + pos.y + 'px,0)';
+    alignHiddenLayer();
+  }
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  // 拖动范围：
+  // 水平方向眼镜始终覆盖舞台，不露出边缘空隙（范围 [sw-宽, 0]）；
+  // 垂直方向允许越界：上方最多超出 yj 高度的 1/3，下方最多超出 2/3
+  function layout() {
+    var sw = stage.clientWidth;
+    var sh = stage.clientHeight;
+    var mh = mover.offsetHeight;
+    minX = Math.min(0, sw - mover.offsetWidth);
+    maxX = Math.max(0, sw - mover.offsetWidth);
+    minY = -mh / 3;                 // 顶部最多溢出 yj 高度的 1/3
+    maxY = sh - mh / 3;             // 底部最多溢出 yj 高度的 2/3
+    pos.x = clamp(pos.x, minX, maxX);
+    pos.y = clamp(pos.y, minY, maxY);
+    applyTransform();
+  }
+
+  function resetPosition() {
+    var sw = stage.clientWidth;
+    var sh = stage.clientHeight;
+    // PSD 初始构图：水平按 -636/1254 偏移，底部与画布齐平
+    pos.x = PSD_INIT_LEFT_RATIO * sw;
+    pos.y = sh - mover.offsetHeight;
+    layout();
+  }
+
+  mover.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    mover.classList.add('dragging');
+    hint.classList.add('fade');
+    startPointer.x = e.clientX;
+    startPointer.y = e.clientY;
+    startPos.x = pos.x;
+    startPos.y = pos.y;
+    mover.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  mover.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    pos.x = clamp(startPos.x + (e.clientX - startPointer.x), minX, maxX);
+    pos.y = clamp(startPos.y + (e.clientY - startPointer.y), minY, maxY);
+    applyTransform();
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    mover.classList.remove('dragging');
+    if (mover.hasPointerCapture(e.pointerId)) {
+      mover.releasePointerCapture(e.pointerId);
+    }
+  }
+  mover.addEventListener('pointerup', endDrag);
+  mover.addEventListener('pointercancel', endDrag);
+
+  // 窗口 / 旋转导致尺寸变化时重新计算边界
+  if (window.ResizeObserver) {
+    new ResizeObserver(layout).observe(stage);
+  } else {
+    window.addEventListener('resize', layout);
+  }
+
+  // 等待所有图片就绪后再初始化，避免尺寸计算为 0
+  window.addEventListener('load', resetPosition);
+  if (document.readyState === 'complete') resetPosition();
+})();
+</script>
+</body>
+</html>
