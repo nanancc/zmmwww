@@ -12,11 +12,13 @@ function ConvertTo-DataUri($file) {
 
 $html = [System.IO.File]::ReadAllText($htmlPath, [System.Text.Encoding]::UTF8)
 
-$map = @{
-    'assets/a1.png'        = ConvertTo-DataUri (Join-Path $proj 'assets\a1.png')
-    'assets/a2.png'        = ConvertTo-DataUri (Join-Path $proj 'assets\a2.png')
-    'assets/yj.png'        = ConvertTo-DataUri (Join-Path $proj 'assets\yj.png')
-    'assets/lens-mask.png' = ConvertTo-DataUri (Join-Path $proj 'assets\lens-mask.png')
+$map = [ordered]@{
+    'assets/scene1-bg.png'     = ConvertTo-DataUri (Join-Path $proj 'assets\scene1-bg.png')
+    'assets/scene1-hidden.png' = ConvertTo-DataUri (Join-Path $proj 'assets\scene1-hidden.png')
+    'assets/scene2-bg.png'     = ConvertTo-DataUri (Join-Path $proj 'assets\scene2-bg.png')
+    'assets/scene2-hidden.png' = ConvertTo-DataUri (Join-Path $proj 'assets\scene2-hidden.png')
+    'assets/yj.png'            = ConvertTo-DataUri (Join-Path $proj 'assets\yj.png')
+    'assets/lens-mask.png'     = ConvertTo-DataUri (Join-Path $proj 'assets\lens-mask.png')
 }
 
 foreach ($k in $map.Keys) {

@@ -55,6 +55,22 @@
     -webkit-user-select: none;
     touch-action: none;
   }
+
+  /* 轮播轨道：两个场景横向排列，整体位移实现滑动切换 */
+  .track {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    transition: transform .55s cubic-bezier(.22, .61, .36, 1);
+    will-change: transform;
+  }
+  .scene {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
   .bg {
     position: absolute;
     inset: 0;
@@ -63,8 +79,8 @@
     display: block;
     object-fit: fill;
     pointer-events: none;
+    z-index: 1;
   }
-  .a1 { z-index: 1; }
 
   /* 可拖动的手持眼镜层 */
   .mover {
@@ -100,16 +116,37 @@
     -webkit-mask-repeat: no-repeat;
             mask-repeat: no-repeat;
   }
-  .reveal .a2 {
+  .reveal .hidden-img {
     position: absolute;
     display: block;
     object-fit: fill;
   }
 
+  /* 左右圆角三角形切换箭头 */
+  .arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 5;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    transition: transform .2s ease, opacity .25s ease;
+  }
+  .arrow svg { display: block; width: 100%; height: 100%; }
+  .arrow:hover:not(:disabled) { transform: translateY(-50%) scale(1.12); }
+  .arrow:active:not(:disabled) { transform: translateY(-50%) scale(.96); }
+  .arrow:disabled { opacity: .22; cursor: default; }
+  .arrow-left { left: 12px; }
+  .arrow-right { right: 12px; }
+
   /* 操作提示 */
   .hint {
     position: absolute;
-    z-index: 3;
+    z-index: 4;
     left: 50%;
     bottom: 14px;
     transform: translateX(-50%);
@@ -138,19 +175,53 @@
 </style>
 </head>
 <body>
-  <h1>镜片里的秘密<small>按住眼镜拖动，透过镜片查看隐藏画面</small></h1>
+  <h1>镜片里的秘密<small>拖动眼镜查看隐藏画面 · 点击两侧箭头切换场景</small></h1>
 
   <div class="stage" id="stage" aria-label="互动场景：拖动眼镜探索">
-    <img class="bg a1" src="assets/a1.png" alt="场景背景" draggable="false">
+    <div class="track" id="track">
 
-    <div class="mover" id="mover" role="slider" aria-label="可拖动的眼镜" aria-valuetext="拖动中">
-      <div class="reveal" id="reveal">
-        <img class="a2" id="a2" src="assets/a2.png" alt="" draggable="false">
-      </div>
-      <img class="yj" src="assets/yj.png" alt="手持眼镜" draggable="false">
+      <section class="scene" aria-label="场景一">
+        <img class="bg" src="assets/scene1-bg.png" alt="场景一背景" draggable="false">
+        <div class="mover" role="slider" aria-label="可拖动的眼镜">
+          <div class="reveal">
+            <img class="hidden-img" src="assets/scene1-hidden.png" alt="" draggable="false">
+          </div>
+          <img class="yj" src="assets/yj.png" alt="手持眼镜" draggable="false">
+        </div>
+      </section>
+
+      <section class="scene" aria-label="场景二">
+        <img class="bg" src="assets/scene2-bg.png" alt="场景二背景" draggable="false">
+        <div class="mover" role="slider" aria-label="可拖动的眼镜">
+          <div class="reveal">
+            <img class="hidden-img" src="assets/scene2-hidden.png" alt="" draggable="false">
+          </div>
+          <img class="yj" src="assets/yj.png" alt="手持眼镜" draggable="false">
+        </div>
+      </section>
+
     </div>
 
-    <div class="hint" id="hint">按住并拖动眼镜试试</div>
+    <button class="arrow arrow-left" id="arrowLeft" type="button" aria-label="上一个场景">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="72,14 26,50 72,86"
+                 fill="rgba(10,12,24,.42)" stroke="rgba(10,12,24,.42)"
+                 stroke-width="15" stroke-linejoin="round"/>
+        <path d="M57 37 L42 50 L57 63" fill="none" stroke="#ffffff"
+              stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button class="arrow arrow-right" id="arrowRight" type="button" aria-label="下一个场景">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="28,14 74,50 28,86"
+                 fill="rgba(10,12,24,.42)" stroke="rgba(10,12,24,.42)"
+                 stroke-width="15" stroke-linejoin="round"/>
+        <path d="M43 37 L58 50 L43 63" fill="none" stroke="#ffffff"
+              stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
+    <div class="hint" id="hint">拖动眼镜 · 点击箭头切换场景</div>
   </div>
 
   <p class="tip">上下可越界拖动（上 1/3、下 2/3）· 支持鼠标与触屏</p>
@@ -160,37 +231,50 @@
   'use strict';
 
   var stage = document.getElementById('stage');
-  var mover = document.getElementById('mover');
-  var a2 = document.getElementById('a2');
+  var track = document.getElementById('track');
   var hint = document.getElementById('hint');
-
-  var pos = { x: 0, y: 0 };
-  var minX = 0, maxX = 0, minY = 0, maxY = 0;
-  var dragging = false;
+  var arrowLeft = document.getElementById('arrowLeft');
+  var arrowRight = document.getElementById('arrowRight');
+  var movers = Array.prototype.slice.call(document.querySelectorAll('.mover'));
 
   // 来自 a1.psd（画布 1254x1254，yj 图层 bbox=(-636,419,2519,1254)）：
   // 初始水平偏移比例 -636/1254；垂直方向图层底部与画布齐平
   var PSD_INIT_LEFT_RATIO = -636 / 1254;
-  var startPointer = { x: 0, y: 0 };
-  var startPos = { x: 0, y: 0 };
 
-  // 让隐藏图层与舞台背景始终严格对齐（抵消眼镜层的位移）
-  function alignHiddenLayer() {
-    var sw = stage.clientWidth;
-    var sh = stage.clientHeight;
-    a2.style.width = sw + 'px';
-    a2.style.height = sh + 'px';
-    a2.style.left = (-pos.x) + 'px';
-    a2.style.top = (-pos.y) + 'px';
-  }
+  // 所有场景几何尺寸一致，共用一组拖动边界
+  var bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
-  function applyTransform() {
-    mover.style.transform = 'translate3d(' + pos.x + 'px,' + pos.y + 'px,0)';
-    alignHiddenLayer();
+  // 每个 mover 独立维护位置与拖动状态
+  function createState(mover) {
+    return {
+      mover: mover,
+      hidden: mover.querySelector('.hidden-img'),
+      pos: { x: 0, y: 0 },
+      dragging: false,
+      startPointer: { x: 0, y: 0 },
+      startPos: { x: 0, y: 0 }
+    };
   }
+  var states = movers.map(createState);
 
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
+  }
+
+  // 让隐藏图层与场景背景始终严格对齐（抵消眼镜层的位移）
+  function alignHiddenLayer(st) {
+    var sw = stage.clientWidth;
+    var sh = stage.clientHeight;
+    st.hidden.style.width = sw + 'px';
+    st.hidden.style.height = sh + 'px';
+    st.hidden.style.left = (-st.pos.x) + 'px';
+    st.hidden.style.top = (-st.pos.y) + 'px';
+  }
+
+  function applyTransform(st) {
+    st.mover.style.transform =
+      'translate3d(' + st.pos.x + 'px,' + st.pos.y + 'px,0)';
+    alignHiddenLayer(st);
   }
 
   // 拖动范围：
@@ -199,56 +283,79 @@
   function layout() {
     var sw = stage.clientWidth;
     var sh = stage.clientHeight;
-    var mh = mover.offsetHeight;
-    minX = Math.min(0, sw - mover.offsetWidth);
-    maxX = Math.max(0, sw - mover.offsetWidth);
-    minY = -mh / 3;                 // 顶部最多溢出 yj 高度的 1/3
-    maxY = sh - mh / 3;             // 底部最多溢出 yj 高度的 2/3
-    pos.x = clamp(pos.x, minX, maxX);
-    pos.y = clamp(pos.y, minY, maxY);
-    applyTransform();
+    var first = states[0].mover;
+    var mh = first.offsetHeight;
+    bounds.minX = Math.min(0, sw - first.offsetWidth);
+    bounds.maxX = Math.max(0, sw - first.offsetWidth);
+    bounds.minY = -mh / 3;
+    bounds.maxY = sh - mh / 3;
+    states.forEach(function (st) {
+      st.pos.x = clamp(st.pos.x, bounds.minX, bounds.maxX);
+      st.pos.y = clamp(st.pos.y, bounds.minY, bounds.maxY);
+      applyTransform(st);
+    });
   }
 
-  function resetPosition() {
+  function resetPosition(st) {
     var sw = stage.clientWidth;
     var sh = stage.clientHeight;
-    // PSD 初始构图：水平按 -636/1254 偏移，底部与画布齐平
-    pos.x = PSD_INIT_LEFT_RATIO * sw;
-    pos.y = sh - mover.offsetHeight;
-    layout();
+    st.pos.x = PSD_INIT_LEFT_RATIO * sw;
+    st.pos.y = sh - st.mover.offsetHeight;
+    applyTransform(st);
   }
 
-  mover.addEventListener('pointerdown', function (e) {
-    dragging = true;
-    mover.classList.add('dragging');
-    hint.classList.add('fade');
-    startPointer.x = e.clientX;
-    startPointer.y = e.clientY;
-    startPos.x = pos.x;
-    startPos.y = pos.y;
-    mover.setPointerCapture(e.pointerId);
-    e.preventDefault();
-  });
+  states.forEach(function (st) {
+    st.mover.addEventListener('pointerdown', function (e) {
+      st.dragging = true;
+      st.mover.classList.add('dragging');
+      hint.classList.add('fade');
+      st.startPointer.x = e.clientX;
+      st.startPointer.y = e.clientY;
+      st.startPos.x = st.pos.x;
+      st.startPos.y = st.pos.y;
+      st.mover.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
 
-  mover.addEventListener('pointermove', function (e) {
-    if (!dragging) return;
-    pos.x = clamp(startPos.x + (e.clientX - startPointer.x), minX, maxX);
-    pos.y = clamp(startPos.y + (e.clientY - startPointer.y), minY, maxY);
-    applyTransform();
-  });
+    st.mover.addEventListener('pointermove', function (e) {
+      if (!st.dragging) return;
+      st.pos.x = clamp(st.startPos.x + (e.clientX - st.startPointer.x),
+                       bounds.minX, bounds.maxX);
+      st.pos.y = clamp(st.startPos.y + (e.clientY - st.startPointer.y),
+                       bounds.minY, bounds.maxY);
+      applyTransform(st);
+    });
 
-  function endDrag(e) {
-    if (!dragging) return;
-    dragging = false;
-    mover.classList.remove('dragging');
-    if (mover.hasPointerCapture(e.pointerId)) {
-      mover.releasePointerCapture(e.pointerId);
+    function endDrag(e) {
+      if (!st.dragging) return;
+      st.dragging = false;
+      st.mover.classList.remove('dragging');
+      if (st.mover.hasPointerCapture(e.pointerId)) {
+        st.mover.releasePointerCapture(e.pointerId);
+      }
     }
-  }
-  mover.addEventListener('pointerup', endDrag);
-  mover.addEventListener('pointercancel', endDrag);
+    st.mover.addEventListener('pointerup', endDrag);
+    st.mover.addEventListener('pointercancel', endDrag);
+  });
 
-  // 窗口 / 旋转导致尺寸变化时重新计算边界
+  // ---------- 场景轮播 ----------
+  var current = 0;
+  var sceneCount = document.querySelectorAll('.scene').length;
+
+  function updateArrows() {
+    arrowLeft.disabled = current === 0;
+    arrowRight.disabled = current === sceneCount - 1;
+  }
+
+  function goTo(index) {
+    current = clamp(index, 0, sceneCount - 1);
+    track.style.transform = 'translate3d(' + (-current * 100) + '%,0,0)';
+    updateArrows();
+  }
+
+  arrowLeft.addEventListener('click', function () { goTo(current - 1); });
+  arrowRight.addEventListener('click', function () { goTo(current + 1); });
+
   if (window.ResizeObserver) {
     new ResizeObserver(layout).observe(stage);
   } else {
@@ -256,8 +363,16 @@
   }
 
   // 等待所有图片就绪后再初始化，避免尺寸计算为 0
-  window.addEventListener('load', resetPosition);
-  if (document.readyState === 'complete') resetPosition();
+  window.addEventListener('load', function () {
+    states.forEach(resetPosition);
+    layout();
+    updateArrows();
+  });
+  if (document.readyState === 'complete') {
+    states.forEach(resetPosition);
+    layout();
+    updateArrows();
+  }
 })();
 </script>
 </body>
