@@ -42,10 +42,22 @@
     color: #9aa1bd;
   }
 
-  /* 场景舞台：正方形，尺寸随视口缩放 */
+  /* 舞台与外部箭头的横向排列行：箭头始终位于图片外侧 */
+  .stage-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(6px, 1.8vw, 18px);
+    width: 100%;
+    max-width: 840px;
+  }
+
+  /* 场景舞台：正方形，尺寸随视口缩放（为两侧箭头预留空间） */
   .stage {
     position: relative;
-    width: min(92vw, 82vh, 82dvh, 720px);
+    flex: 0 1 auto;
+    min-width: 0;
+    width: min(70vw, 70vh, 70dvh, 660px);
     aspect-ratio: 1 / 1;
     overflow: hidden;
     border-radius: 18px;
@@ -122,14 +134,11 @@
     object-fit: fill;
   }
 
-  /* 左右圆角三角形切换箭头 */
+  /* 左右圆角实心三角形箭头（位于舞台外部两侧） */
   .arrow {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 5;
-    width: 48px;
-    height: 48px;
+    flex: 0 0 auto;
+    width: clamp(36px, 5.6vw, 46px);
+    height: clamp(36px, 5.6vw, 46px);
     padding: 0;
     border: 0;
     background: transparent;
@@ -137,11 +146,9 @@
     transition: transform .2s ease, opacity .25s ease;
   }
   .arrow svg { display: block; width: 100%; height: 100%; }
-  .arrow:hover:not(:disabled) { transform: translateY(-50%) scale(1.12); }
-  .arrow:active:not(:disabled) { transform: translateY(-50%) scale(.96); }
+  .arrow:hover:not(:disabled) { transform: scale(1.12); }
+  .arrow:active:not(:disabled) { transform: scale(.94); }
   .arrow:disabled { opacity: .22; cursor: default; }
-  .arrow-left { left: 12px; }
-  .arrow-right { right: 12px; }
 
   /* 操作提示 */
   .hint {
@@ -177,7 +184,16 @@
 <body>
   <h1>镜片里的秘密<small>拖动眼镜查看隐藏画面 · 点击两侧箭头切换场景</small></h1>
 
-  <div class="stage" id="stage" aria-label="互动场景：拖动眼镜探索">
+  <div class="stage-row">
+    <button class="arrow" id="arrowLeft" type="button" aria-label="上一个场景">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="72,14 26,50 72,86"
+                 fill="#ffffff" stroke="#ffffff"
+                 stroke-width="14" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
+    <div class="stage" id="stage" aria-label="互动场景：拖动眼镜探索">
     <div class="track" id="track">
 
       <section class="scene" aria-label="场景一">
@@ -202,26 +218,16 @@
 
     </div>
 
-    <button class="arrow arrow-left" id="arrowLeft" type="button" aria-label="上一个场景">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <polygon points="72,14 26,50 72,86"
-                 fill="rgba(10,12,24,.42)" stroke="rgba(10,12,24,.42)"
-                 stroke-width="15" stroke-linejoin="round"/>
-        <path d="M57 37 L42 50 L57 63" fill="none" stroke="#ffffff"
-              stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </button>
-    <button class="arrow arrow-right" id="arrowRight" type="button" aria-label="下一个场景">
+    <div class="hint" id="hint">拖动眼镜 · 点击箭头切换场景</div>
+    </div>
+
+    <button class="arrow" id="arrowRight" type="button" aria-label="下一个场景">
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <polygon points="28,14 74,50 28,86"
-                 fill="rgba(10,12,24,.42)" stroke="rgba(10,12,24,.42)"
-                 stroke-width="15" stroke-linejoin="round"/>
-        <path d="M43 37 L58 50 L43 63" fill="none" stroke="#ffffff"
-              stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                 fill="#ffffff" stroke="#ffffff"
+                 stroke-width="14" stroke-linejoin="round"/>
       </svg>
     </button>
-
-    <div class="hint" id="hint">拖动眼镜 · 点击箭头切换场景</div>
   </div>
 
   <p class="tip">上下可越界拖动（上 1/3、下 2/3）· 支持鼠标与触屏</p>
